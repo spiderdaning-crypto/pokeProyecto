@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Batalla Pokémon: combate</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/styles.css">
+</head>
+
+<body>
+<!--
+  CONTRATO CON JAVASCRIPT
+  Todo lo que cambia durante la batalla está vacío. JS solo rellena textos,
+  atributos data-* y la variable CSS --porcentaje-vida; el CSS reacciona solo.
+
+  #pantalla-batalla     data-fase = eligiendo | resolviendo | cambio-obligatorio | terminada
+  #indicador-turno      texto + data-jugador = 1 | 2   (si está vacío, se oculta)
+  #zona-jugador1 y #zona-jugador2 tienen la MISMA estructura. Dentro se busca por clase,
+  así una sola función de JS sirve para los dos jugadores:
+      .nombre-entrenador, .nombre-pokemon, .nivel-pokemon, .texto-vida   texto
+      .relleno-vida     style.setProperty("--porcentaje-vida","60%") y data-nivel-vida = alta | media | baja
+      .sprite-pokemon   src, alt y data-animacion = dano | debilitado (quitarlo al terminar)
+      .fila-equipo      data-interactivo = si | no; dentro se clona #plantilla-icono-equipo
+  .icono-equipo         data-estado = activo | disponible | debilitado
+  #cuadro-mensajes      texto
+  #panel-acciones       data-jugador = 1 | 2 (colorea el panel con el color de quien elige)
+  .boton-movimiento x4  data-tipo = normal, fuego, agua, electrico, planta, hielo, lucha, veneno,
+                        tierra, volador, psiquico, bicho, roca, fantasma, dragon, siniestro, acero, hada
+                        (sin tildes); textos en .nombre-movimiento y .detalle-movimiento
+-->
+  <main id="contenedor-juego">
+
+    <section id="pantalla-batalla" class="pantalla-batalla" data-fase="eligiendo">
+
+      <p id="indicador-turno" class="indicador-turno"></p>
+
+      <div class="escenario">
+
+        <!-- Jugador 2: arriba a la derecha (Pokémon de frente) -->
+        <div id="zona-jugador2" class="zona-combatiente" data-jugador="2">
+          <div class="bloque-info">
+            <div class="caja-info">
+              <p class="nombre-entrenador"></p>
+              <div class="linea-nombre-pokemon">
+                <span class="nombre-pokemon"></span>
+                <span class="nivel-pokemon"></span>
+              </div>
+              <div class="barra-vida">
+                <div class="relleno-vida" data-nivel-vida="alta"></div>
+              </div>
+              <p class="texto-vida"></p>
+            </div>
+            <div class="fila-equipo" data-interactivo="no"></div>
+          </div>
+          <img class="sprite-pokemon" alt="">
+        </div>
+
+        <!-- Jugador 1: abajo a la izquierda (Pokémon de espaldas) -->
+        <div id="zona-jugador1" class="zona-combatiente" data-jugador="1">
+          <div class="bloque-info">
+            <div class="caja-info">
+              <p class="nombre-entrenador"></p>
+              <div class="linea-nombre-pokemon">
+                <span class="nombre-pokemon"></span>
+                <span class="nivel-pokemon"></span>
+              </div>
+              <div class="barra-vida">
+                <div class="relleno-vida" data-nivel-vida="alta"></div>
+              </div>
+              <p class="texto-vida"></p>
+            </div>
+            <div class="fila-equipo" data-interactivo="no"></div>
+          </div>
+          <img class="sprite-pokemon" alt="">
+        </div>
+
+      </div>
+
+      <p id="cuadro-mensajes" class="cuadro-mensajes" aria-live="polite"></p>
+
+      <div id="panel-acciones" class="panel-acciones" data-vista="menu">
+        <div class="menu-acciones">
+          <button type="button" id="btn-menu-atacar" class="boton-menu-accion" data-accion="atacar">
+            Atacar
+          </button>
+          <button type="button" id="btn-menu-cambiar" class="boton-menu-accion" data-accion="cambiar">
+            Cambiar Pokémon
+          </button>
+          <button type="button" id="btn-menu-estadisticas" class="boton-menu-accion" data-accion="estadisticas">
+            Ver Estadísticas
+          </button>
+        </div>
+
+        <div class="subpanel-acciones subpanel-movimientos">
+          <div class="cabecera-subpanel">
+            <span class="titulo-subpanel">Elige un movimiento</span>
+            <button type="button" class="btn-secundario btn-volver-menu">← Volver</button>
+          </div>
+          <div class="panel-movimientos">
+            <button type="button" class="boton-movimiento" data-indice-movimiento="0">
+              <span class="nombre-movimiento"></span>
+              <span class="detalle-movimiento"></span>
+            </button>
+            <button type="button" class="boton-movimiento" data-indice-movimiento="1">
+              <span class="nombre-movimiento"></span>
+              <span class="detalle-movimiento"></span>
+            </button>
+            <button type="button" class="boton-movimiento" data-indice-movimiento="2">
+              <span class="nombre-movimiento"></span>
+              <span class="detalle-movimiento"></span>
+            </button>
+            <button type="button" class="boton-movimiento" data-indice-movimiento="3">
+              <span class="nombre-movimiento"></span>
+              <span class="detalle-movimiento"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="subpanel-acciones subpanel-cambio">
+          <div class="cabecera-subpanel">
+            <span class="titulo-subpanel" id="titulo-subpanel-cambio">Elige un Pokémon para cambiar</span>
+            <button type="button" class="btn-secundario btn-volver-menu" id="btn-volver-cambio">← Volver</button>
+          </div>
+          <div id="lista-cambio-pokemon" class="lista-cambio-pokemon"></div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Molde del icono de equipo: JS lo clona una vez por cada Pokémon del equipo -->
+  <template id="plantilla-icono-equipo">
+    <button type="button" class="icono-equipo" data-estado="disponible"></button>
+  </template>
+
+  <!-- Cliente oficial de Supabase y script principal del juego -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="scripts/script.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,962 @@
+/* =====================================================
+   PANTALLA DE COMBATE Y SELECCIÓN
+   Nada está fijo: JS cambia atributos data-* y variables CSS,
+   y los estilos reaccionan. La lista de atributos está en el
+   comentario del principio de index.html.
+
+   1. Variables
+   2. Base
+   3. Color por jugador y por tipo
+   4. Turno y escenario
+   5. Zonas de combatiente
+   6. Barra de vida
+   7. Equipo
+   8. Mensajes y movimientos
+   9. Fases y animaciones
+   10. Carga Supabase, selección de equipos y modal de stats
+   11. Móvil
+   ===================================================== */
+
+
+/* ============ 1. VARIABLES ============ */
+:root{
+  /* Colores */
+  --color-fondo-pagina:#1b2236;
+  --color-texto-principal:#f4f6fb;
+  --color-texto-oscuro:#1b2236;
+  --color-panel-superficie:#27304a;
+  --color-panel-borde:#46526d;
+  --color-tarjeta-superficie:#1f273d;
+  --color-jugador1:#3b82f6;
+  --color-jugador2:#f97316;
+  --color-vida-alta:#4caf50;
+  --color-vida-media:#fbc02d;
+  --color-vida-baja:#e53935;
+  --color-vida-fondo:#3a3f4b;
+
+  /* Fondo del escenario */
+  --fondo-escenario:url("../assets/background/fondo.jpg") center / cover no-repeat;
+
+  /* Medidas */
+  --ancho-maximo-juego:960px;
+  --altura-minima-escenario:26rem;
+  --altura-sprite:11rem;
+  --ancho-bloque-info:17rem;
+  --tamano-icono-equipo:2.1rem;
+  --columnas-movimientos:2;
+  --radio-esquina:12px;
+  --sombra-panel:0 4px 14px rgba(0,0,0,.35);
+
+  /* Tiempos: JS puede leerlos con getComputedStyle para saber cuánto esperar */
+  --duracion-barra-vida:.6s;
+  --duracion-animacion-dano:.4s;
+  --duracion-animacion-debilitado:.7s;
+
+  --fuente-principal:"Pixelify Sans","Trebuchet MS",system-ui,sans-serif;
+}
+
+
+/* ============ 2. BASE ============ */
+*,
+*::before,
+*::after{
+  box-sizing:border-box;
+}
+
+body{
+  margin:0;
+  min-height:100vh;
+  background-color:var(--color-fondo-pagina);
+  color:var(--color-texto-principal);
+  font-family:var(--fuente-principal);
+  font-size:1.05rem;
+  line-height:1.4;
+}
+
+#contenedor-juego{
+  max-width:var(--ancho-maximo-juego);
+  margin:0 auto;
+  padding:.75rem 1rem;
+}
+
+button{
+  font-family:inherit;
+  font-size:inherit;
+}
+
+:focus-visible{
+  outline:3px solid var(--color-texto-principal);
+  outline-offset:2px;
+}
+
+.pantalla-batalla{
+  display:flex;
+  flex-direction:column;
+  gap:.65rem;
+}
+
+
+/* ============ 3. COLOR POR JUGADOR Y POR TIPO ============ */
+/* Cualquier elemento con data-jugador recibe el color de su jugador */
+[data-jugador="1"]{ --color-acento-jugador:var(--color-jugador1); }
+[data-jugador="2"]{ --color-acento-jugador:var(--color-jugador2); }
+
+/* Cualquier elemento con data-tipo recibe el color de su tipo */
+[data-tipo="normal"]{    --color-tipo-actual:#a8a77a; }
+[data-tipo="fuego"]{     --color-tipo-actual:#ee8130; }
+[data-tipo="agua"]{      --color-tipo-actual:#6390f0; }
+[data-tipo="electrico"]{ --color-tipo-actual:#d4a90f; }
+[data-tipo="planta"]{    --color-tipo-actual:#5da23a; }
+[data-tipo="hielo"]{     --color-tipo-actual:#5fb8b4; }
+[data-tipo="lucha"]{     --color-tipo-actual:#c22e28; }
+[data-tipo="veneno"]{    --color-tipo-actual:#a33ea1; }
+[data-tipo="tierra"]{    --color-tipo-actual:#b8963a; }
+[data-tipo="volador"]{   --color-tipo-actual:#8f78e0; }
+[data-tipo="psiquico"]{  --color-tipo-actual:#f95587; }
+[data-tipo="bicho"]{     --color-tipo-actual:#8c9c14; }
+[data-tipo="roca"]{      --color-tipo-actual:#8f7f2a; }
+[data-tipo="fantasma"]{  --color-tipo-actual:#735797; }
+[data-tipo="dragon"]{    --color-tipo-actual:#6f35fc; }
+[data-tipo="siniestro"]{ --color-tipo-actual:#705746; }
+[data-tipo="acero"]{     --color-tipo-actual:#8a8aa8; }
+[data-tipo="hada"]{      --color-tipo-actual:#d685ad; }
+
+
+/* ============ 4. TURNO Y ESCENARIO ============ */
+.indicador-turno{
+  margin:0;
+  padding:.4rem .9rem;
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-acento-jugador,var(--color-panel-superficie));
+  text-align:center;
+}
+
+.indicador-turno:empty{
+  display:none;
+}
+
+.escenario{
+  position:relative;
+  width:min(100%,760px,calc(48dvh * 400 / 238));
+  margin-inline:auto;
+  aspect-ratio:400 / 238;
+  overflow:hidden;
+  border:3px solid var(--color-panel-borde);
+  border-radius:var(--radio-esquina);
+  background:var(--fondo-escenario);
+}
+
+
+/* ============ 5. ZONAS DE COMBATIENTE ============ */
+/* Posicionamiento sobre los círculos de hierba del fondo */
+.zona-combatiente{
+  position:static;
+}
+
+.zona-combatiente[data-jugador="2"] .bloque-info{
+  position:absolute;
+  top:1rem;
+  left:1rem;
+  z-index:2;
+}
+
+.zona-combatiente[data-jugador="1"] .bloque-info{
+  position:absolute;
+  right:1rem;
+  bottom:1rem;
+  z-index:2;
+}
+
+/* Los sprites se anclan por la base de sus pies sobre cada círculo del fondo */
+.sprite-pokemon{
+  position:absolute;
+  height:auto;
+  aspect-ratio:1 / 1;
+  object-fit:contain;
+  object-position:center bottom;
+  image-rendering:pixelated;
+  z-index:1;
+}
+
+.zona-combatiente[data-jugador="2"] .sprite-pokemon{
+  left:75%;
+  top:61%;
+  width:clamp(6.5rem,19%,10.5rem);
+  translate:-50% -84%;
+}
+
+.zona-combatiente[data-jugador="1"] .sprite-pokemon{
+  left:20%;
+  top:93%;
+  width:clamp(7.5rem,23%,12.5rem);
+  translate:-50% -84%;
+}
+
+.sprite-pokemon:not([src]){
+  visibility:hidden;
+}
+
+.bloque-info{
+  width:min(100%,var(--ancho-bloque-info));
+}
+
+.caja-info{
+  padding:.6rem .8rem;
+  border-left:8px solid var(--color-acento-jugador);
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-texto-principal);
+  color:var(--color-texto-oscuro);
+  box-shadow:var(--sombra-panel);
+}
+
+.nombre-entrenador{
+  margin:0;
+  font-size:.85rem;
+  opacity:.7;
+}
+
+.linea-nombre-pokemon{
+  display:flex;
+  justify-content:space-between;
+  gap:.5rem;
+  margin-bottom:.3rem;
+}
+
+.nombre-pokemon{
+  font-weight:600;
+  text-transform:capitalize;
+}
+
+.texto-vida{
+  margin:.25rem 0 0;
+  font-size:.9rem;
+  text-align:right;
+}
+
+
+/* ============ 6. BARRA DE VIDA ============ */
+.barra-vida{
+  height:.7rem;
+  overflow:hidden;
+  border-radius:999px;
+  background-color:var(--color-vida-fondo);
+}
+
+/* El ancho lo marca --porcentaje-vida; el color, data-nivel-vida */
+.relleno-vida{
+  width:var(--porcentaje-vida,0%);
+  height:100%;
+  background-color:var(--color-vida-alta);
+  transition:
+    width var(--duracion-barra-vida) ease,
+    background-color var(--duracion-barra-vida) ease;
+}
+
+.relleno-vida[data-nivel-vida="media"]{
+  background-color:var(--color-vida-media);
+}
+
+.relleno-vida[data-nivel-vida="baja"]{
+  background-color:var(--color-vida-baja);
+}
+
+
+/* ============ 7. EQUIPO ============ */
+.fila-equipo{
+  display:flex;
+  gap:.35rem;
+  margin-top:.5rem;
+}
+
+/* La Poké Ball se dibuja con CSS, sin imagen */
+.icono-equipo{
+  position:relative;
+  width:var(--tamano-icono-equipo);
+  height:var(--tamano-icono-equipo);
+  padding:0;
+  border:2px solid var(--color-texto-oscuro);
+  border-radius:50%;
+  background:linear-gradient(
+    to bottom,
+    #e53935 0 44%,
+    var(--color-texto-oscuro) 44% 56%,
+    var(--color-texto-principal) 56% 100%
+  );
+  cursor:default;
+  transition:transform .15s ease;
+}
+
+.icono-equipo::after{
+  content:"";
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:.55rem;
+  height:.55rem;
+  border:2px solid var(--color-texto-oscuro);
+  border-radius:50%;
+  background-color:var(--color-texto-principal);
+  transform:translate(-50%,-50%);
+}
+
+.icono-equipo[data-estado="activo"]{
+  border-color:var(--color-texto-principal);
+  box-shadow:0 0 0 2px var(--color-texto-oscuro);
+}
+
+.icono-equipo[data-estado="debilitado"]{
+  filter:grayscale(1);
+  opacity:.4;
+}
+
+/* Solo se puede pulsar a los disponibles del jugador que está eligiendo */
+.fila-equipo[data-interactivo="si"] .icono-equipo[data-estado="disponible"]{
+  cursor:pointer;
+}
+
+.fila-equipo[data-interactivo="si"] .icono-equipo[data-estado="disponible"]:hover{
+  transform:scale(1.15);
+}
+
+
+/* ============ 8. MENSAJES Y MOVIMIENTOS ============ */
+.cuadro-mensajes{
+  min-height:3.1rem;
+  margin:0;
+  padding:.6rem 1rem;
+  border:3px solid var(--color-panel-borde);
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-texto-principal);
+  color:var(--color-texto-oscuro);
+}
+
+.panel-acciones{
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  min-height:11.2rem;
+  padding:.7rem .85rem;
+  border-top:6px solid var(--color-acento-jugador,var(--color-panel-borde));
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-panel-superficie);
+}
+
+/* Control de vistas dentro del panel de acciones */
+.menu-acciones,
+.subpanel-acciones{
+  display:none;
+}
+
+#panel-acciones[data-vista="menu"] .menu-acciones{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:.75rem;
+}
+
+#panel-acciones[data-vista="movimientos"] .subpanel-movimientos,
+#panel-acciones[data-vista="cambio"] .subpanel-cambio{
+  display:block;
+}
+
+.boton-menu-accion{
+  padding:.95rem 1rem;
+  border:2px solid transparent;
+  border-radius:var(--radio-esquina);
+  color:#fff;
+  font-size:1.1rem;
+  font-weight:600;
+  text-shadow:0 1px 2px rgba(0,0,0,.45);
+  cursor:pointer;
+  transition:border-color .15s ease,transform .15s ease,filter .15s ease;
+}
+
+.boton-menu-accion[data-accion="atacar"]{
+  background-color:#d64541;
+}
+
+.boton-menu-accion[data-accion="cambiar"]{
+  background-color:#2e8b57;
+}
+
+.boton-menu-accion[data-accion="estadisticas"]{
+  background-color:#3b7dd8;
+}
+
+.boton-menu-accion:hover:not(:disabled){
+  border-color:var(--color-texto-principal);
+  transform:translateY(-2px);
+  filter:brightness(1.08);
+}
+
+.boton-menu-accion:disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+.cabecera-subpanel{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:.75rem;
+  margin-bottom:.45rem;
+}
+
+.titulo-subpanel{
+  font-weight:600;
+}
+
+.lista-cambio-pokemon{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:.55rem;
+}
+
+.tarjeta-cambio{
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  padding:.45rem .6rem;
+  border:2px solid var(--color-panel-borde);
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-tarjeta-superficie);
+  color:var(--color-texto-principal);
+  text-align:left;
+  cursor:pointer;
+  transition:border-color .15s ease,transform .15s ease;
+}
+
+.tarjeta-cambio:hover:not(:disabled){
+  border-color:var(--color-texto-principal);
+  transform:translateY(-2px);
+}
+
+.tarjeta-cambio:disabled{
+  opacity:.5;
+  cursor:not-allowed;
+}
+
+.tarjeta-cambio[data-estado="activo"]{
+  border-color:var(--color-acento-jugador,var(--color-texto-principal));
+}
+
+.tarjeta-cambio img{
+  width:44px;
+  height:44px;
+  image-rendering:pixelated;
+  flex-shrink:0;
+}
+
+.info-tarjeta-cambio{
+  display:flex;
+  flex-direction:column;
+  gap:.2rem;
+  width:100%;
+  min-width:0;
+}
+
+.cabecera-tarjeta-cambio{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:.4rem;
+}
+
+.estado-tarjeta-cambio{
+  font-size:.75rem;
+  color:#cbd5e1;
+}
+
+.barra-vida-mini{
+  height:.45rem;
+  overflow:hidden;
+  border-radius:999px;
+  background-color:var(--color-vida-fondo);
+}
+
+.ps-tarjeta-cambio{
+  font-size:.8rem;
+  color:#cbd5e1;
+}
+
+.panel-movimientos{
+  display:grid;
+  grid-template-columns:repeat(var(--columnas-movimientos),1fr);
+  gap:.5rem;
+}
+
+.boton-movimiento{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:.05rem;
+  padding:.42rem .75rem;
+  border:2px solid transparent;
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-tipo-actual,var(--color-panel-borde));
+  color:#fff;
+  text-align:left;
+  text-shadow:0 1px 2px rgba(0,0,0,.5);
+  cursor:pointer;
+  transition:border-color .15s ease,transform .15s ease;
+}
+
+.boton-movimiento:hover:not(:disabled){
+  border-color:var(--color-texto-principal);
+  transform:translateY(-2px);
+}
+
+.boton-movimiento:disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+.nombre-movimiento{
+  font-weight:600;
+  text-transform:capitalize;
+}
+
+.detalle-movimiento{
+  font-size:.85rem;
+  opacity:.9;
+}
+
+
+/* ============ 9. FASES Y ANIMACIONES ============ */
+/* Mientras se resuelve el turno o ha terminado la batalla, no se puede pulsar nada */
+#pantalla-batalla[data-fase="resolviendo"] .panel-acciones,
+#pantalla-batalla[data-fase="terminada"] .panel-acciones{
+  opacity:.4;
+  pointer-events:none;
+}
+
+/* Tras un debilitado, el dueño solo puede elegir otro Pokémon del equipo */
+#pantalla-batalla[data-fase="cambio-obligatorio"] .menu-acciones,
+#pantalla-batalla[data-fase="cambio-obligatorio"] .panel-movimientos{
+  opacity:.4;
+  pointer-events:none;
+}
+
+@keyframes sacudida-dano{
+  0%,100%{ transform:translateX(0); }
+  20%{ transform:translateX(-10px); }
+  40%{ transform:translateX(10px); }
+  60%{ transform:translateX(-6px); }
+  80%{ transform:translateX(6px); }
+}
+
+@keyframes caida-debilitado{
+  from{ transform:translateY(0); opacity:1; }
+  to{ transform:translateY(40px); opacity:0; }
+}
+
+.sprite-pokemon[data-animacion="dano"]{
+  animation:sacudida-dano var(--duracion-animacion-dano) ease;
+}
+
+/* "forwards" deja el sprite oculto: JS debe quitar data-animacion al sacar al siguiente Pokémon */
+.sprite-pokemon[data-animacion="debilitado"]{
+  animation:caida-debilitado var(--duracion-animacion-debilitado) ease forwards;
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,
+  *::before,
+  *::after{
+    animation-duration:.01ms !important;
+    transition-duration:.01ms !important;
+  }
+}
+
+
+/* ============ 10. CARGA SUPABASE, SELECCIÓN DE EQUIPOS Y MODAL ============ */
+#mensaje-carga-supabase{
+  margin:2rem auto;
+  padding:1.5rem 2rem;
+  border:3px solid var(--color-panel-borde);
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-panel-superficie);
+  box-shadow:var(--sombra-panel);
+  text-align:center;
+  font-weight:600;
+}
+
+.pantalla-seleccion{
+  display:flex;
+  flex-direction:column;
+  gap:1.2rem;
+  padding:1.5rem;
+  border:3px solid var(--color-panel-borde);
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-panel-superficie);
+  color:var(--color-texto-principal);
+  box-shadow:var(--sombra-panel);
+}
+
+.cabecera-seleccion{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:center;
+  gap:1rem;
+  padding-bottom:1rem;
+  border-bottom:2px solid var(--color-panel-borde);
+}
+
+.titulo-seleccion{
+  margin:0;
+  font-size:1.6rem;
+  font-weight:600;
+}
+
+.estado-turno-seleccion{
+  padding:.5rem 1rem;
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-acento-jugador,var(--color-jugador1));
+  color:#fff;
+  font-weight:600;
+}
+
+.acciones-cabecera{
+  display:flex;
+  flex-wrap:wrap;
+  gap:.6rem;
+}
+
+.btn-secundario{
+  padding:.45rem .85rem;
+  border:2px solid var(--color-panel-borde);
+  border-radius:8px;
+  background-color:#3a4460;
+  color:#fff;
+  font-weight:600;
+  cursor:pointer;
+  transition:border-color .15s ease,background-color .15s ease;
+}
+
+.btn-secundario:hover{
+  border-color:var(--color-texto-principal);
+  background-color:#46526d;
+}
+
+.resumen-equipos{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:1rem;
+}
+
+.caja-resumen-jugador{
+  padding:.8rem;
+  border-left:6px solid var(--color-acento-jugador,var(--color-jugador1));
+  border-radius:8px;
+  background:rgba(0,0,0,.25);
+}
+
+.slots-seleccionados{
+  display:flex;
+  gap:.5rem;
+  min-height:48px;
+  margin-top:.5rem;
+}
+
+.slot-pokemon{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:48px;
+  height:48px;
+  border:2px dashed #636e72;
+  border-radius:8px;
+  background:rgba(255,255,255,.05);
+}
+
+.slot-pokemon.lleno{
+  border-style:solid;
+  border-color:var(--color-texto-principal);
+  background:rgba(255,255,255,.15);
+}
+
+.slot-pokemon img{
+  width:40px;
+  height:40px;
+  image-rendering:pixelated;
+}
+
+.cuadricula-seleccion{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(135px,1fr));
+  gap:.8rem;
+  max-height:380px;
+  padding-right:.4rem;
+  overflow-y:auto;
+}
+
+.tarjeta-seleccion{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:.6rem .4rem;
+  border:2px solid transparent;
+  border-radius:10px;
+  background-color:var(--color-tarjeta-superficie);
+  text-align:center;
+  cursor:pointer;
+  transition:transform .15s ease,border-color .15s ease;
+}
+
+.tarjeta-seleccion:hover{
+  transform:translateY(-3px);
+  border-color:var(--color-texto-principal);
+}
+
+.tarjeta-seleccion.seleccionado-p1{
+  border-color:var(--color-jugador1);
+  box-shadow:0 0 8px var(--color-jugador1);
+}
+
+.tarjeta-seleccion.seleccionado-p2{
+  border-color:var(--color-jugador2);
+  box-shadow:0 0 8px var(--color-jugador2);
+}
+
+.tarjeta-seleccion img{
+  width:48px;
+  height:48px;
+  image-rendering:pixelated;
+}
+
+.tarjeta-nombre{
+  margin:.3rem 0;
+  font-size:.95rem;
+  font-weight:600;
+  text-transform:capitalize;
+}
+
+.tarjeta-tipos{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:.3rem;
+  font-size:.7rem;
+}
+
+.insignia-tipo{
+  padding:2px 6px;
+  border-radius:4px;
+  background-color:var(--color-tipo-actual,#636e72);
+  color:#fff;
+  font-weight:600;
+  text-transform:uppercase;
+}
+
+.tarjeta-stats-mini{
+  margin-top:.3rem;
+  color:#a5b4fc;
+  font-size:.75rem;
+}
+
+.pie-seleccion{
+  display:flex;
+  justify-content:flex-end;
+  gap:1rem;
+  margin-top:.5rem;
+}
+
+.btn-comenzar{
+  padding:.8rem 1.6rem;
+  border:2px solid transparent;
+  border-radius:10px;
+  background-color:var(--color-vida-alta);
+  color:#fff;
+  font-size:1.1rem;
+  font-weight:600;
+  cursor:pointer;
+  transition:border-color .15s ease,transform .15s ease;
+}
+
+.btn-comenzar:disabled{
+  opacity:.4;
+  cursor:not-allowed;
+}
+
+.btn-comenzar:hover:not(:disabled){
+  border-color:var(--color-texto-principal);
+  transform:scale(1.02);
+}
+
+/* Modal de estadísticas base */
+.modal-overlay{
+  position:fixed;
+  inset:0;
+  z-index:999;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:1rem;
+  background:rgba(0,0,0,.75);
+}
+
+.modal-contenido{
+  width:100%;
+  max-width:850px;
+  max-height:85vh;
+  padding:1.5rem;
+  border:3px solid var(--color-panel-borde);
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-panel-superficie);
+  color:#fff;
+  box-shadow:0 8px 24px rgba(0,0,0,.6);
+  overflow-y:auto;
+}
+
+.tabla-stats-completa{
+  width:100%;
+  margin-top:1rem;
+  border-collapse:collapse;
+  font-size:.9rem;
+  text-align:center;
+}
+
+.tabla-stats-completa th,
+.tabla-stats-completa td{
+  padding:.5rem;
+  border-bottom:1px solid var(--color-panel-borde);
+}
+
+.tabla-stats-completa th{
+  position:sticky;
+  top:0;
+  background-color:var(--color-fondo-pagina);
+  color:#f1c40f;
+}
+
+.tabla-stats-completa tr:hover{
+  background:rgba(255,255,255,.05);
+}
+
+/* Modal de estadísticas durante el combate */
+.comparativa-stats-batalla{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:1rem;
+  margin-bottom:1.25rem;
+}
+
+.tarjeta-stats-batalla{
+  padding:.9rem;
+  border-left:6px solid var(--color-acento-jugador,var(--color-panel-borde));
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-tarjeta-superficie);
+}
+
+.cabecera-stats-batalla{
+  display:flex;
+  align-items:center;
+  gap:.75rem;
+  margin-bottom:.65rem;
+}
+
+.cabecera-stats-batalla img{
+  width:52px;
+  height:52px;
+  image-rendering:pixelated;
+}
+
+.grid-stats-combate{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:.35rem .75rem;
+  font-size:.88rem;
+  margin-bottom:.75rem;
+}
+
+.lista-movs-stats{
+  display:flex;
+  flex-direction:column;
+  gap:.3rem;
+  font-size:.82rem;
+}
+
+.item-mov-stats{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:.5rem;
+  padding:.25rem .45rem;
+  border-radius:6px;
+  background:rgba(255,255,255,.06);
+}
+
+/* Gráfica hexagonal de estadísticas */
+.contenedor-grafica-hex{
+  display:flex;
+  justify-content:center;
+  margin:.25rem 0 .65rem;
+}
+
+.grafica-hexagonal{
+  width:100%;
+  max-width:290px;
+  height:auto;
+  overflow:visible;
+}
+
+.panel-detalle-stats-base{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  padding:.9rem 1rem;
+  margin-bottom:1rem;
+  border-radius:var(--radio-esquina);
+  background-color:var(--color-tarjeta-superficie);
+  border:2px solid var(--color-panel-borde);
+}
+
+.fila-seleccionable-stats{
+  cursor:pointer;
+}
+
+.fila-seleccionable-stats.activa{
+  background:rgba(59,130,246,.22);
+}
+
+
+/* ============ 11. MÓVIL ============ */
+@media (max-width:600px){
+  :root{
+    --altura-sprite:7.5rem;
+    --altura-minima-escenario:22rem;
+    --ancho-bloque-info:11.5rem;
+    --columnas-movimientos:1;
+  }
+
+  .zona-combatiente[data-jugador="2"] .bloque-info{
+    top:.5rem;
+    left:.5rem;
+  }
+
+  .zona-combatiente[data-jugador="1"] .bloque-info{
+    right:.5rem;
+    bottom:.5rem;
+  }
+
+  .caja-info{
+    padding:.4rem .55rem;
+    font-size:.82rem;
+  }
+
+  .panel-detalle-stats-base{
+    flex-direction:column;
+  }
+
+  .resumen-equipos,
+  .comparativa-stats-batalla,
+  .lista-cambio-pokemon,
+  #panel-acciones[data-vista="menu"] .menu-acciones{
+    grid-template-columns:1fr;
+  }
+
+  .panel-acciones{
+    min-height:auto;
+  }
+}
